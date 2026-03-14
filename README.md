@@ -13,22 +13,29 @@ If any step fails, the orchestrator triggers **compensation** to rollback prior 
 ```mermaid
 flowchart LR
   API[Orchestrator REST API] --> ORCH[Orchestrator Service]
+
   ORCH -->|workflow_commands| K[(Kafka)]
+
   K --> VS[Verification Service]
   K --> CS[Credit Service]
+
   VS -->|verification_events| K
   CS -->|credit_events| K
+
   ORCH -->|compensation_events| K
-  VS -->|compensation_events (compensation_verify_id_done)| K
-  CS -->|compensation_events (compensation_credit_check_done)| K
+  VS -->|compensation_events: verification_done| K
+  CS -->|compensation_events: credit_check_done| K
+
   ORCH <--> PG[(Postgres: event store + outbox)]
   ORCH <--> R[(Redis: cache + BullMQ)]
   VS <--> R
   CS <--> R
+
   ORCH --> P[Prometheus]
   VS --> P
   CS --> P
-  ORCH --> J[Jaeger (OTLP)]
+
+  ORCH --> J[Jaeger OTLP]
   VS --> J
   CS --> J
 ```
