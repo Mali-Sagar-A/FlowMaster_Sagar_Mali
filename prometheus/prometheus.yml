@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 10s
+
+scrape_configs:
+  - job_name: orchestrator
+    static_configs:
+      - targets: ["orchestrator:3000"]
+    metrics_path: /metrics
+
+  - job_name: verification-service
+    static_configs:
+      - targets: ["verification-service:3001"]
+    metrics_path: /metrics
+
+  - job_name: credit-service
+    static_configs:
+      - targets: ["credit-service:3002"]
+    metrics_path: /metrics

@@ -1,0 +1,140 @@
+name: flowmaster
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: "zookeeper:2181"
+      KAFKA_LISTENERS: "PLAINTEXT://0.0.0.0:9092"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: flowmaster
+      POSTGRES_PASSWORD: flowmaster
+      POSTGRES_DB: flowmaster
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowmaster -d flowmaster"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.56
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+      - "4318:4318"
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: orchestrator/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      jaeger:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: orchestrator
+      KAFKA_GROUP_ID: orchestrator-group
+      POSTGRES_URL: postgresql://flowmaster:flowmaster@postgres:5432/flowmaster
+      REDIS_URL: redis://redis:6379
+      WORKFLOW_YAML_PATH: /workflow.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: orchestrator
+    ports:
+      - "3000:3000"
+
+  verification-service:
+    build:
+      context: .
+      dockerfile: verification-service/Dockerfile
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: verification-service
+      KAFKA_GROUP_ID: verification-group
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: verification-service
+      FAILURE_RATE: 0.15
+    ports:
+      - "3001:3001"
+
+  credit-service:
+    build:
+      context: .
+      dockerfile: credit-service/Dockerfile
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: credit-service
+      KAFKA_GROUP_ID: credit-group
+      REDIS_URL: redis://redis:6379
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_SERVICE_NAME: credit-service
+      FAILURE_RATE: 0.25
+    ports:
+      - "3002:3002"
+
+volumes:
+  pgdata:
+  redisdata:

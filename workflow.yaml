@@ -1,0 +1,38 @@
+workflow:
+  name: loan_approval
+  version: 1
+  steps:
+    - name: verify_id
+      action:
+        topic: workflow_commands
+        type: start_verification
+      success_event:
+        topic: verification_events
+        type: verification_success
+      failure_event:
+        topic: verification_events
+        type: verification_failed
+      compensation:
+        topic: compensation_events
+        type: revert_verification
+    - name: credit_check
+      action:
+        topic: workflow_commands
+        type: start_credit_check
+      success_event:
+        topic: credit_events
+        type: credit_check_success
+      failure_event:
+        topic: credit_events
+        type: credit_check_failed
+      compensation:
+        topic: compensation_events
+        type: revert_credit_check
+  terminal_step:
+    name: loan_approval
+    success_event:
+      topic: workflow_commands
+      type: loan_approved
+    failure_event:
+      topic: workflow_commands
+      type: loan_rejected

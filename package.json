@@ -1,0 +1,18 @@
+{
+  "name": "flowmaster",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "orchestrator",
+    "verification-service",
+    "credit-service"
+  ],
+  "scripts": {
+    "dev:orchestrator": "npm --workspace orchestrator run dev",
+    "dev:verification": "npm --workspace verification-service run dev",
+    "dev:credit": "npm --workspace credit-service run dev",
+    "lint": "echo \"No repo-wide lint configured\"",
+    "format": "echo \"No repo-wide format configured\""
+  }
+}
+
